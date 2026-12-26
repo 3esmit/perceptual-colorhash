@@ -5,10 +5,32 @@ pub use perceptual_core::Rgb;
 
 mod algorithm;
 
-/// Fingerprint a packed RGB8 image with 1 to 1024 pixels on each axis.
+/// ImageHash 4.3.2 fingerprint of RGB8 input with 1 to 1024 pixels on each axis.
 pub fn hash(image: &Rgb<'_>) -> Result<Vec<String>, &'static str> {
     image.validate()?;
     Ok(algorithm::hash(image))
+}
+
+/// ImageHash 5.0.3 fingerprint for new indexes. See [`hash`] for 4.3.2.
+pub fn hash_imagehash5(image: &Rgb<'_>) -> Result<Vec<String>, &'static str> {
+    image.validate()?;
+    Ok(algorithm::imagehash5(image))
+}
+
+#[test]
+fn versioned_fingerprints() {
+    let image = Rgb {
+        width: 1,
+        height: 1,
+        pixels: &[255, 85, 85],
+    };
+    assert_eq!(hash(&image).unwrap(), ["00000000000"]);
+    assert_eq!(hash_imagehash5(&image).unwrap(), ["00000038000"]);
+    assert!(hash_imagehash5(&Rgb {
+        pixels: &[],
+        ..image
+    })
+    .is_err());
 }
 
 #[test]

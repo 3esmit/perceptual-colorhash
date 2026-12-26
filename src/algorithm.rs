@@ -38,6 +38,14 @@ fn encode_bin(count: usize, total: usize) -> u64 {
 
 /// Pack black, gray, six faint hues and six bright hues, most significant first.
 pub fn hash(image: &Rgb<'_>) -> Vec<String> {
+    distribution(image, false)
+}
+
+pub(crate) fn imagehash5(image: &Rgb<'_>) -> Vec<String> {
+    distribution(image, true)
+}
+
+fn distribution(image: &Rgb<'_>, include_boundary: bool) -> Vec<String> {
     let mut counts = [0usize; 14];
     let mut colors = 0;
     for (rgb, luma) in image.pixels.chunks_exact(3).zip(pixels::gray(image)) {
@@ -51,8 +59,8 @@ pub fn hash(image: &Rgb<'_>) -> Vec<String> {
             continue;
         }
         colors += 1;
-        // ImageHash includes saturation 170 in the denominator only.
-        if saturation == 170 {
+        // ImageHash 4.3.2 uses S > 170. Version 5.0.3 uses S >= 170.
+        if !include_boundary && saturation == 170 {
             continue;
         }
         let start = if saturation < 170 { 2 } else { 8 };
