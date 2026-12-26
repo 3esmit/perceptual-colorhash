@@ -1,21 +1,25 @@
-# perceptual-colorhash
+# colorhash
+
+Version 0.1.0
 
 Rust implementation of the 42-bit ImageHash color distribution fingerprint.
+
+[**Benchmark results**](#performance) · **4.50× to 57.14× speedup** over the reference across 10 benchmark cases. Rust used **77.77% to 98.25% less time** per call. All 10 outputs matched their respective references.
 
 ## Usage
 
 Add the library to a Rust project with Cargo.
 
 ```sh
-cargo add --git https://github.com/3esmit/perceptual-colorhash.git perceptual-colorhash
+cargo add --git https://github.com/3esmit/rust-colorhash.git --branch codex/hash-compatibility-benchmarks colorhash
 ```
 
 ```rust
-use perceptual_colorhash::Rgb;
+use colorhash::Rgb;
 
 let rgb = vec![127; 64 * 64 * 3];
 let image = Rgb { width: 64, height: 64, pixels: &rgb };
-let signature = perceptual_colorhash::hash(&image).unwrap();
+let signature = colorhash::hash(&image).unwrap();
 ```
 
 Pass one decoded `Rgb` image with each dimension between 1 and 1024 pixels. Supply exactly `width * height * 3` bytes of packed RGB8 in row-major order, with orientation already applied.
@@ -26,33 +30,42 @@ Fourteen bins describe black, gray and six hues at each of two saturation levels
 
 Use `hash` with ImageHash 4.3.2 indexes and `hash_imagehash5` with ImageHash 5.0.3. Pixels at saturation 170 contribute only to the denominator in 4.3.2 and also to the bright hue histogram in 5.0.3.
 
-## Implementation notes
+## Performance
 
-The histogram counts black pixels before computing hue and saturation for the remaining pixels, so it can skip the unused HSV value channel. A lookup table preserves ImageHash’s unusual three-bit encoding, where levels 4 and 6 both produce `110`. The saturation boundary matters even for a single RGB pixel of `(255, 85, 85)`, which gives `00000000000` with `hash` and `00000038000` with `hash_imagehash5`.
+Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
 
-### Lossless index storage
+### `hash` vs. ImageHash 4.3.2
 
-Each 11-digit hexadecimal hash fits in six bytes. Add a leading zero digit before decoding, then drop that one digit when reconstructing the 11-digit string. Round-trip checks recovered every tested value. This is an optional storage format. The public API and hashing cost are unchanged.
+| Input | Time vs. reference | Speedup | Rust (µs) | Reference (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| 64×64 noise | **89.18% less** | 9.24× | 62.074 | 573.75 |
+| 512×512 noise | **78.15% less** | 4.58× | 5,758.004 | 26,353.871 |
+| 512×512 pattern | **80.62% less** | 5.16× | 5,270.344 | 27,199.082 |
+| 640×480 noise | **77.87% less** | 4.52× | 7,343.95 | 33,183.645 |
+| 1024×1024 noise | **77.77% less** | 4.50× | 25,104.332 | 112,951.51 |
 
-## Performance and resource use
+### `hash_imagehash5` vs. ImageHash 5.0.3
 
-The v7 run checked all 10 cases below against freshly executed references and the v6 outputs. The v6 column gives the earlier Rust median for the same input. The two runs were independent, so changes between releases also reflect machine load.
+| Input | Time vs. reference | Speedup | Rust (µs) | Reference (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| 64×64 noise | **98.25% less** | 57.14× | 63.453 | 3,625.981 |
+| 512×512 noise | **93.06% less** | 14.41× | 6,516.817 | 93,908.655 |
+| 512×512 pattern | **94.99% less** | 19.96× | 5,357.077 | 106,905.427 |
+| 640×480 noise | **93.05% less** | 14.38× | 8,467.025 | 121,774.051 |
+| 1024×1024 noise | **93.99% less** | 16.65× | 25,960.136 | 432,241.069 |
 
-Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process ran on one logical CPU. Different cases could run concurrently. Times are per call. Noise uses NumPy 2.3.5 with a fresh default_rng(51979) for each RGB size. The pattern combines gradients, XOR and products of pixel coordinates. Rust returns hexadecimal strings. The reference timing excludes conversion to hexadecimal.
+<details>
+<summary>hash — latency, throughput, CPU, memory, allocations and I/O</summary>
 
-CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations. Rust used one thread.
+Each row uses 51 warm Rust calls and 21 reference calls. CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations.
 
-### `hash` and ImageHash 4.3.2
-
-All 5 outputs matched. Rust had a lower median in 5 of 5 cases. Each row uses 51 warm Rust calls and 21 reference calls. A ratio above 1 favors Rust.
-
-| Input | v6 µs | v7 µs | v7 p95 µs | Ref µs | Ref p95 µs | Ref / Rust | Calls/s |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 64×64 noise | 62.53 | 62.07 | 117.4 | 573.8 | 951.0 | 9.243× | 16,110 |
-| 512×512 noise | 5379.4 | 5758.0 | 8912.6 | 26,354 | 28,605 | 4.577× | 173.7 |
-| 512×512 pattern | 4662.8 | 5270.3 | 10,501 | 27,199 | 39,832 | 5.161× | 189.7 |
-| 640×480 noise | 6325.1 | 7343.9 | 13,980 | 33,184 | 59,609 | 4.519× | 136.2 |
-| 1024×1024 noise | 21,808 | 25,104 | 45,634 | 112,952 | 141,307 | 4.499× | 39.83 |
+| Input | Rust p95 µs | Ref p95 µs | Rust calls/s |
+| --- | ---: | ---: | ---: |
+| 64×64 noise | 117.4 | 951.0 | 16,110 |
+| 512×512 noise | 8912.6 | 28,605 | 173.7 |
+| 512×512 pattern | 10,501 | 39,832 | 189.7 |
+| 640×480 noise | 13,980 | 59,609 | 136.2 |
+| 1024×1024 noise | 45,634 | 141,307 | 39.83 |
 
 | Input | CPU µs | Ref CPU µs | Peak RSS MiB | Ref RSS MiB | End PSS MiB | Peak VM MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -61,9 +74,6 @@ All 5 outputs matched. Rust had a lower median in 5 of 5 cases. Each row uses 51
 | 512×512 pattern | 10,247 | 28,407 | 3.12 | 27.51 | 2.42 | 8.46 |
 | 640×480 noise | 7866.0 | 36,127 | 3.16 | 28.46 | 2.46 | 8.51 |
 | 1024×1024 noise | 25,975 | 114,281 | 6.09 | 40.27 | 5.39 | 12.21 |
-
-<details>
-<summary>Rust allocations, throughput and operating system counters</summary>
 
 Each heap column is in bytes. The allocation counts separate new allocations and reallocations. Growth sums requests plus positive resize increments. Output is live heap held by the returned value.
 
@@ -107,17 +117,18 @@ Disk traffic, block I/O operations and scheduling counters below cover the full 
 
 </details>
 
-### `hash_imagehash5` and ImageHash 5.0.3
+<details>
+<summary>hash_imagehash5 — latency, throughput, CPU, memory, allocations and I/O</summary>
 
-All 5 outputs matched. Rust had a lower median in 5 of 5 cases. Each row uses 51 warm Rust calls and 21 reference calls. A ratio above 1 favors Rust.
+Each row uses 51 warm Rust calls and 21 reference calls. CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations.
 
-| Input | v6 µs | v7 µs | v7 p95 µs | Ref µs | Ref p95 µs | Ref / Rust | Calls/s |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 64×64 noise | 63.24 | 63.45 | 77.30 | 3626.0 | 12,016 | 57.144× | 15,760 |
-| 512×512 noise | 5250.9 | 6516.8 | 10,517 | 93,909 | 133,093 | 14.410× | 153.4 |
-| 512×512 pattern | 4699.7 | 5357.1 | 8625.2 | 106,905 | 173,432 | 19.956× | 186.7 |
-| 640×480 noise | 6247.8 | 8467.0 | 17,524 | 121,774 | 170,319 | 14.382× | 118.1 |
-| 1024×1024 noise | 21,369 | 25,960 | 43,030 | 432,241 | 496,982 | 16.650× | 38.52 |
+| Input | Rust p95 µs | Ref p95 µs | Rust calls/s |
+| --- | ---: | ---: | ---: |
+| 64×64 noise | 77.30 | 12,016 | 15,760 |
+| 512×512 noise | 10,517 | 133,093 | 153.4 |
+| 512×512 pattern | 8625.2 | 173,432 | 186.7 |
+| 640×480 noise | 17,524 | 170,319 | 118.1 |
+| 1024×1024 noise | 43,030 | 496,982 | 38.52 |
 
 | Input | CPU µs | Ref CPU µs | Peak RSS MiB | Ref RSS MiB | End PSS MiB | Peak VM MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -126,9 +137,6 @@ All 5 outputs matched. Rust had a lower median in 5 of 5 cases. Each row uses 51
 | 512×512 pattern | 5945.8 | 90,558 | 3.00 | 27.56 | 2.30 | 8.46 |
 | 640×480 noise | 6589.9 | 93,009 | 3.04 | 28.82 | 2.34 | 8.51 |
 | 1024×1024 noise | 26,987 | 338,173 | 6.06 | 40.26 | 5.36 | 12.21 |
-
-<details>
-<summary>Rust allocations, throughput and operating system counters</summary>
 
 Each heap column is in bytes. The allocation counts separate new allocations and reallocations. Growth sums requests plus positive resize increments. Output is live heap held by the returned value.
 
@@ -175,22 +183,23 @@ Disk traffic, block I/O operations and scheduling counters below cover the full 
 <details>
 <summary>Measurement method</summary>
 
-The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. First call reports one cold measurement. A separate CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
+Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process used one logical CPU. Different inputs could run concurrently.
 
-A separate Rust executable records live heap bytes above the pre-call baseline. The input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the cases and reference versions shown.
+Noise uses NumPy 2.3.5 with a fresh default_rng(51979) for each RGB size. The pattern combines gradients, XOR and products of pixel coordinates. Rust returns hexadecimal strings. The reference timing excludes conversion to hexadecimal.
 
-</details>
+The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. The CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
 
-<details>
-<summary>Other implementations in the earlier benchmark</summary>
-
-The following timings come from the previous comparison on its standard input. They are kept separate because the measurement sessions and some output formats differ.
-
-| Earlier input | Implementation | Median µs | p95 µs | Output or scope |
-| --- | --- | ---: | ---: | ---: |
-| RGB 640×480 | Independent Pillow 13 + SciPy 1.17 | 11,390 | 12,482 | same output |
+A separate Rust executable measures live heap bytes above the pre-call baseline. Input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the inputs and reference profiles shown.
 
 </details>
+
+## Implementation notes
+
+The histogram counts black pixels before computing hue and saturation for the remaining pixels, so it can skip the unused HSV value channel. A lookup table preserves ImageHash’s unusual three-bit encoding, where levels 4 and 6 both produce `110`. The saturation boundary matters even for a single RGB pixel of `(255, 85, 85)`, which gives `00000000000` with `hash` and `00000038000` with `hash_imagehash5`.
+
+### Lossless index storage
+
+Each 11-digit hexadecimal hash fits in six bytes. Add a leading zero digit before decoding, then drop that one digit when reconstructing the 11-digit string.
 
 ## Development
 
@@ -202,4 +211,4 @@ Run `cargo test --all-features` with Rust 1.90 or later.
 
 ## Origin and license
 
-Original Rust implementation at revision `cf2593cf24a7f5633393ce2afda87690086749eb`. See [AGPL-3.0-or-later](https://github.com/3esmit/perceptual-colorhash/blob/fd3e081c45a5c6ba3b2bdde591b64b0001a97d45/LICENSE).
+This Rust implementation is licensed under [AGPL-3.0-or-later](https://github.com/3esmit/rust-colorhash/blob/main/LICENSE).
