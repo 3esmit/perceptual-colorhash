@@ -4,7 +4,12 @@ Version 0.1.0
 
 Rust implementation of the 42-bit ImageHash color distribution fingerprint.
 
-[**Benchmark results**](#performance) · **4.50× to 57.14× speedup** over the reference across 10 benchmark cases. Rust used **77.77% to 98.25% less time** per call. All 10 outputs matched their respective references.
+| API | Reference | Median time saved | Speedup range | Rust faster | Exact matches |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `hash` | ImageHash 4.3.2 | **78.15%** | 4.50×–9.24× | 5/5 | 5/5 |
+| `hash_imagehash5` | ImageHash 5.0.3 | **93.99%** | 14.38×–57.14× | 5/5 | 5/5 |
+
+Each case counts equally in the median. [See per-input timings and resource use](#performance).
 
 ## Usage
 
@@ -32,7 +37,7 @@ Use `hash` with ImageHash 4.3.2 indexes and `hash_imagehash5` with ImageHash 5.0
 
 ## Performance
 
-Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
+Times are medians per call. Time saved is the difference between the reference and Rust times divided by the reference time. Speedup is the reference time divided by the Rust time. Values above 1× favor Rust.
 
 ### `hash` vs. ImageHash 4.3.2
 
